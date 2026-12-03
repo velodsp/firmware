@@ -76,6 +76,8 @@ namespace dsp_controller {
         }
 
         esp_err_t read_level_snapshot(protocol::LevelSnapshot &levels) {
+
+            // read inputs
             for (size_t i = 0; i < std::size(adau1452::input_processing); i++) {
                 uint32_t raw = 0;
 
@@ -91,6 +93,7 @@ namespace dsp_controller {
                 levels.inputs[i] = peak_to_dbfs(raw);
             }
 
+            // read outputs
             for (size_t i = 0; i < std::size(adau1452::output_processing); i++) {
                 uint32_t raw = 0;
 
@@ -104,6 +107,16 @@ namespace dsp_controller {
                 }
 
                 levels.outputs[i] = peak_to_dbfs(raw);
+            }
+
+            // reset peaks
+            for (size_t i = 0; i < adau1452::absmax_hold_count; i++) {
+                const esp_err_t err = adau1452::write_parameter(adau1452::absmax_hold[i].address, 0U);
+
+                if (err != ESP_OK) {
+                    ESP_LOGW(TAG, "Failed to reset %u peak", static_cast<unsigned>(i));
+                    return err;
+                }
             }
 
             return ESP_OK;
