@@ -31,7 +31,7 @@ namespace dsp_controller {
         constexpr uint32_t NotifyStateChanged = (1U << 0);
         constexpr uint32_t NotifyFullSync = (1U << 1);
 
-        constexpr TickType_t LevelPollPeriod = pdMS_TO_TICKS(50);
+        constexpr TickType_t LevelPollPeriod = pdMS_TO_TICKS(20);
 
         struct AppliedState {
             bool valid = false;
