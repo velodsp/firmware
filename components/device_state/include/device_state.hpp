@@ -83,6 +83,7 @@ namespace device {
     struct ChannelState {
         float gain_db = 0.0f;
         bool muted = false;
+        bool inverted = false;
 
         PeqType peq{};
     };
@@ -129,6 +130,7 @@ namespace device {
 
     MutationResult set_channel_gain(ChannelTarget target, float gain_db);
     MutationResult set_channel_muted(ChannelTarget target, bool muted);
+    MutationResult set_channel_inverted(ChannelTarget target, bool inverted);
     MutationResult set_channel_peq_enabled(ChannelTarget target, bool enabled);
     MutationResult set_channel_peq_band(ChannelTarget target, size_t band_index, const PeqBandPatch &patch, PeqBand &band_result);
     MutationResult add_channel_peq_band(ChannelTarget target, PeqBand &band_result, size_t &band_index);

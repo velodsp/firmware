@@ -148,6 +148,18 @@ namespace device {
         });
     }
 
+    MutationResult set_channel_inverted(const ChannelTarget target, const bool inverted) {
+        return with_channel(target, [inverted](auto &channel) {
+            if (channel.inverted == inverted) {
+                return unchanged_result();
+            }
+
+            channel.inverted = inverted;
+
+            return changed_result();
+        });
+    }
+
     MutationResult set_channel_peq_enabled(const ChannelTarget target, const bool enabled) {
         return with_channel(target, [enabled](auto &channel) {
             if (channel.peq.enabled == enabled) {

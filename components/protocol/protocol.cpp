@@ -264,6 +264,7 @@ namespace protocol {
 
             JSON_CHECK_NULL(cJSON_AddNumberToObject(obj.get(), "gain_db", output->gain_db));
             JSON_CHECK_NULL(cJSON_AddBoolToObject(obj.get(), "muted", output->muted));
+            JSON_CHECK_NULL(cJSON_AddBoolToObject(obj.get(), "inverted", output->inverted));
 
             cJSON *peq = cJSON_AddObjectToObject(obj.get(), "peq");
             JSON_CHECK_NULL(peq);
@@ -290,6 +291,7 @@ namespace protocol {
 
             JSON_CHECK_NULL(cJSON_AddNumberToObject(obj.get(), "gain_db", input->gain_db));
             JSON_CHECK_NULL(cJSON_AddBoolToObject(obj.get(), "muted", input->muted));
+            JSON_CHECK_NULL(cJSON_AddBoolToObject(obj.get(), "inverted", input->inverted));
 
             cJSON *peq = cJSON_AddObjectToObject(obj.get(), "peq");
             JSON_CHECK_NULL(peq);
@@ -622,10 +624,26 @@ namespace protocol {
             return change.release();
         }
 
+        cJSON *create_channel_invert_change(device::ChannelTarget target, bool inverted) {
+            auto change = make_json(create_channel_change("channel_inverted", target));
+            JSON_CHECK_NULL(change);
+
+            JSON_CHECK_NULL(cJSON_AddBoolToObject(change.get(), "inverted", inverted));
+            return change.release();
+        }
+
         esp_err_t broadcast_channel_mute_update(httpd_handle_t server, const uint32_t revision,
                                                 device::ChannelTarget target, const bool muted) {
             return broadcast_state_update(server, revision,
                                           make_json(create_channel_mute_change(target, muted)),
+                                          make_json(create_preset_modified_change())
+            );
+        }
+
+        esp_err_t broadcast_channel_invert_update(httpd_handle_t server, const uint32_t revision,
+                                                device::ChannelTarget target, const bool inverted) {
+            return broadcast_state_update(server, revision,
+                                          make_json(create_channel_invert_change(target, inverted)),
                                           make_json(create_preset_modified_change())
             );
         }
@@ -788,6 +806,39 @@ namespace protocol {
                 log_broadcast_error(
                     broadcast_channel_mute_update(
                         req->handle, result.revision, target, muted
+                    )
+                );
+            }
+
+            return response_err;
+        }
+
+        esp_err_t handle_set_channel_inverted(httpd_req_t *req, const uint32_t request_id, const cJSON *root) {
+            device::ChannelTarget target{};
+
+            const auto target_result = json_get_channel_target(root, &target);
+
+            if (target_result.error != JsonFieldError::Ok) {
+                return send_field_error(req, request_id, target_result.field, target_result.error);
+            }
+
+            bool inverted;
+            const auto inverted_err = json_get_bool(root, "inverted", &inverted);
+
+            if (inverted_err != JsonFieldError::Ok) {
+                return send_field_error(req, request_id, "inverted", inverted_err);
+            }
+
+            const auto result = device::set_channel_inverted(target, inverted);
+
+            const esp_err_t response_err = send_ok(req, request_id, result.revision);
+
+            if (result.changed) {
+                dsp_controller::notify_state_changed();
+
+                log_broadcast_error(
+                    broadcast_channel_invert_update(
+                        req->handle, result.revision, target, inverted
                     )
                 );
             }
@@ -1007,6 +1058,7 @@ namespace protocol {
         constexpr std::array COMMANDS{
             ProtocolCommand{"set_channel_gain", handle_set_channel_gain},
             ProtocolCommand{"set_channel_muted", handle_set_channel_muted},
+            ProtocolCommand{"set_channel_inverted", handle_set_channel_inverted},
             ProtocolCommand{"set_channel_peq_enabled", handle_set_channel_peq_enabled},
             ProtocolCommand{"set_channel_peq_band", handle_set_channel_peq_band},
             ProtocolCommand{"add_channel_peq_band", handle_add_channel_peq_band},

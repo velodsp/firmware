@@ -38,6 +38,7 @@ namespace dsp_controller {
 
             std::array<uint32_t, std::size(adau1452::output_processing)> output_volume{};
             std::array<uint32_t, std::size(adau1452::output_processing)> output_mute{};
+            std::array<uint32_t, std::size(adau1452::output_processing)> output_invert{};
             std::array<
                 std::array<dsp::SigmaStudioBiquadWords, device::OutputPeqBands>,
                 device::OutputCount
@@ -45,6 +46,7 @@ namespace dsp_controller {
 
             std::array<uint32_t, std::size(adau1452::input_processing)> input_volume{};
             std::array<uint32_t, std::size(adau1452::input_processing)> input_mute{};
+            std::array<uint32_t, std::size(adau1452::input_processing)> input_invert{};
             std::array<
                 std::array<dsp::SigmaStudioBiquadWords, device::InputPeqBands>,
                 device::InputCount
@@ -59,6 +61,10 @@ namespace dsp_controller {
 
         uint32_t encode_mute(const bool muted) {
             return muted ? 0x00000000 : 0x01000000;
+        }
+
+        uint32_t encode_invert(const bool inverted) {
+            return inverted ? 0xFF000000 : 0x01000000;
         }
 
         float peak_to_dbfs(uint32_t raw) {
@@ -76,7 +82,6 @@ namespace dsp_controller {
         }
 
         esp_err_t read_level_snapshot(protocol::LevelSnapshot &levels) {
-
             // read inputs
             for (size_t i = 0; i < std::size(adau1452::input_processing); i++) {
                 uint32_t raw = 0;
@@ -147,6 +152,7 @@ namespace dsp_controller {
 
                 const uint32_t volume = encode_volume(output.gain_db);
                 const uint32_t mute = encode_mute(output.muted);
+                const uint32_t invert = encode_invert(output.inverted);
 
                 if (write_all || volume != applied.output_volume[i]) {
                     esp_err_t err = adau1452::write_parameter(mapping.volume.address, volume);
@@ -164,6 +170,15 @@ namespace dsp_controller {
                         return err;
                     }
                     applied.output_mute[i] = mute;
+                }
+
+                if (write_all || invert != applied.output_invert[i]) {
+                    esp_err_t err = adau1452::write_safeload(mapping.invert.address, &invert, 1, device::SampleRate);
+                    if (err != ESP_OK) {
+                        ESP_LOGE(TAG, "Failed to write output %u invert", static_cast<unsigned>(i));
+                        return err;
+                    }
+                    applied.output_invert[i] = invert;
                 }
 
                 for (size_t band = 0; band < output.peq.bands.size(); ++band) {
@@ -201,6 +216,7 @@ namespace dsp_controller {
 
                 const uint32_t volume = encode_volume(input.gain_db);
                 const uint32_t mute = encode_mute(input.muted);
+                const uint32_t invert = encode_invert(input.inverted);
 
                 if (write_all || volume != applied.input_volume[i]) {
                     esp_err_t err = adau1452::write_parameter(mapping.volume.address, volume);
@@ -218,6 +234,15 @@ namespace dsp_controller {
                         return err;
                     }
                     applied.input_mute[i] = mute;
+                }
+
+                if (write_all || invert != applied.input_invert[i]) {
+                    esp_err_t err = adau1452::write_safeload(mapping.invert.address, &invert, 1, device::SampleRate);
+                    if (err != ESP_OK) {
+                        ESP_LOGE(TAG, "Failed to write input %u invert", static_cast<unsigned>(i));
+                        return err;
+                    }
+                    applied.input_invert[i] = invert;
                 }
 
                 for (size_t band = 0; band < input.peq.bands.size(); ++band) {
