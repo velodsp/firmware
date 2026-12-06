@@ -106,6 +106,8 @@ def _module_role(child, direction):
         return "eq_a"
     if child == "PEQ_B" or child.startswith("PEQ_B_"):
         return "eq_b"
+    if child == "INVERT" or child.startswith("INVERT_"):
+        return "invert"
 
     return None
 
@@ -214,6 +216,8 @@ def parse_param_header(path):
             group[role] = _find_single_address(block, module, "TARGET", "volume")
         elif role == "mute":
             group[role] = _find_single_address(block, module, "_MUTE", "mute")
+        elif role == "invert":
+            group[role] = _find_single_address(block, module, "TARGET", "invert")
         elif role == "peak_readback":
             group[role] = _find_single_address(block, module, "VALUE", "peak readback")
         else:
@@ -228,7 +232,7 @@ def sort_key(name):
 
 
 def _complete_modules(groups, direction, bands_per_eq):
-    required = {"volume", "mute", "eq_a", "eq_b", "peak_readback"}
+    required = {"volume", "mute", "invert", "eq_a", "eq_b", "peak_readback"}
     modules = []
 
     for name, values in groups[direction].items():
@@ -254,6 +258,7 @@ def _format_module(name, values):
         f"        {json.dumps(name)},",
         f"        {{0x{values['volume']:04X}}},",
         f"        {{0x{values['mute']:04X}}},",
+        f"        {{0x{values['invert']:04X}}},",
         f"        {{0x{values['peak_readback']:04X}}},",
         f"        {{ {refs} }},",
         "    },",
@@ -303,6 +308,7 @@ def generate(param_header):
         "    const char* name;",
         "    ParameterRef volume;",
         "    ParameterRef mute;",
+        "    ParameterRef invert;",
         "    ParameterRef peak_readback;",
         "    // [band]; address of the first coefficient",
         "    ParameterRef peq[BandCount];",
