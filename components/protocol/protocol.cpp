@@ -65,6 +65,10 @@ namespace protocol {
             switch (type) {
                 case device::FilterType::PEAK:
                     return "peak";
+                case device::FilterType::HIGH_SHELF:
+                    return "high_shelf";
+                case device::FilterType::LOW_SHELF:
+                    return "low_shelf";
 
                 default:
                     return "unknown";
@@ -72,9 +76,9 @@ namespace protocol {
         }
 
         std::optional<device::FilterType> filter_type_from_string(const std::string_view value) {
-            if (value == "peak") {
-                return device::FilterType::PEAK;
-            }
+            if (value == "peak") return device::FilterType::PEAK;
+            if (value == "high_shelf") return device::FilterType::HIGH_SHELF;
+            if (value == "low_shelf") return device::FilterType::LOW_SHELF;
 
             return std::nullopt;
         }
@@ -252,7 +256,7 @@ namespace protocol {
             JSON_CHECK_NULL(cJSON_AddBoolToObject(obj.get(), "enabled", band->enabled));
             JSON_CHECK_NULL(cJSON_AddNumberToObject(obj.get(), "frequency_hz", band->frequency_hz));
             JSON_CHECK_NULL(cJSON_AddNumberToObject(obj.get(), "gain_db", band->gain_db));
-            JSON_CHECK_NULL(cJSON_AddNumberToObject(obj.get(), "q", band->q));
+            JSON_CHECK_NULL(cJSON_AddNumberToObject(obj.get(), "q", band->q_s));
             JSON_CHECK_NULL(cJSON_AddStringToObject(obj.get(), "type", filter_type_to_string(band->type)));
 
             return obj.release();
@@ -641,7 +645,7 @@ namespace protocol {
         }
 
         esp_err_t broadcast_channel_invert_update(httpd_handle_t server, const uint32_t revision,
-                                                device::ChannelTarget target, const bool inverted) {
+                                                  device::ChannelTarget target, const bool inverted) {
             return broadcast_state_update(server, revision,
                                           make_json(create_channel_invert_change(target, inverted)),
                                           make_json(create_preset_modified_change())
@@ -676,7 +680,7 @@ namespace protocol {
 
             JSON_CHECK_NULL(cJSON_AddBoolToObject(value, "enabled", band.enabled));
             JSON_CHECK_NULL(cJSON_AddNumberToObject(value, "frequency_hz", band.frequency_hz));
-            JSON_CHECK_NULL(cJSON_AddNumberToObject(value, "q", band.q));
+            JSON_CHECK_NULL(cJSON_AddNumberToObject(value, "q", band.q_s));
             JSON_CHECK_NULL(cJSON_AddNumberToObject(value, "gain_db", band.gain_db));
             JSON_CHECK_NULL(cJSON_AddStringToObject(value, "type", filter_type_to_string(band.type)));
 
@@ -903,7 +907,7 @@ namespace protocol {
                 field_err != JsonFieldError::Ok) {
                 return send_field_error(req, request_id, "frequency_hz", field_err);
             }
-            if (const auto field_err = json_get_optional_float(root, "q", &patch.q); field_err != JsonFieldError::Ok) {
+            if (const auto field_err = json_get_optional_float(root, "q", &patch.q_s); field_err != JsonFieldError::Ok) {
                 return send_field_error(req, request_id, "q", field_err);
             }
             if (const auto field_err = json_get_optional_float(root, "gain_db", &patch.gain_db);

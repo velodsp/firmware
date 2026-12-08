@@ -24,6 +24,8 @@ namespace device {
     constexpr float PeqQMax = 51.0f;
     constexpr float PeqGainDbMin = -24.0f;
     constexpr float PeqGainDbMax = 24.0f;
+    constexpr float PeqDefaultQ = 0.70710678f;
+    constexpr float PeqDefaultShelfS = 1.0f;
     constexpr uint32_t SampleRate = 48000;
 
     enum class DeviceError {
@@ -40,18 +42,21 @@ namespace device {
         PeqGainOutOfRange,
         InvalidPeqFilter,
         MaxPeqBandsReached,
+        InvalidPeqShapeParameter,
         InternalError
     };
 
     enum class FilterType {
         PEAK,
+        LOW_SHELF,
+        HIGH_SHELF
     };
 
     struct PeqBand {
         bool enabled = false;
         float frequency_hz = 1000.0f;
         float gain_db = 0.0f;
-        float q = 1.0f;
+        float q_s = 0.707f; // depends on filter type, peaking = q, shelf = s
         FilterType type = FilterType::PEAK;
     };
 
@@ -120,7 +125,7 @@ namespace device {
     struct PeqBandPatch {
         std::optional<bool> enabled;
         std::optional<float> frequency_hz;
-        std::optional<float> q;
+        std::optional<float> q_s;
         std::optional<float> gain_db;
         std::optional<FilterType> type;
     };

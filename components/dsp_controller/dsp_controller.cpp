@@ -139,6 +139,33 @@ namespace dsp_controller {
             return ESP_OK;
         }
 
+        bool make_peq_band_words(const device::PeqBand &band, const double gain_db, dsp::SigmaStudioBiquadWords &out) {
+            dsp::BiquadCoefficients coefficients{};
+
+            bool success = false;
+
+            switch (band.type) {
+                case device::FilterType::PEAK:
+                    success = dsp::calculate_peaking_eq(device::SampleRate, band.frequency_hz, gain_db, band.q_s,
+                                                        coefficients);
+                    break;
+                case device::FilterType::LOW_SHELF:
+                    success = dsp::calculate_low_shelf_eq(device::SampleRate, band.frequency_hz, gain_db, band.q_s,
+                                                          coefficients);
+                    break;
+
+                case device::FilterType::HIGH_SHELF:
+                    success = dsp::calculate_high_shelf_eq(device::SampleRate, band.frequency_hz, gain_db, band.q_s,
+                                                           coefficients);
+                    break;
+
+                default:
+                    return false;
+            }
+
+            return success && dsp::encode_sigmastudio_general_eq(coefficients, out);
+        }
+
         esp_err_t apply_state(const device::State &state, bool force_all, AppliedState &applied) {
             const bool write_all = force_all || !applied.valid;
 
@@ -189,8 +216,7 @@ namespace dsp_controller {
                     const double gain_db = active ? static_cast<double>(peq_band.gain_db) : 0.0;
 
                     dsp::SigmaStudioBiquadWords words{};
-                    if (!dsp::make_peaking_eq_words(
-                        device::SampleRate, peq_band.frequency_hz, gain_db, peq_band.q, words)) {
+                    if (!make_peq_band_words(peq_band, gain_db, words)) {
                         ESP_LOGE(TAG, "Failed to calculate PEQ coefficients for output %u, band %u",
                                  static_cast<unsigned>(i), static_cast<unsigned>(band));
                         return ESP_ERR_INVALID_ARG;
@@ -253,8 +279,7 @@ namespace dsp_controller {
                     const double gain_db = active ? static_cast<double>(peq_band.gain_db) : 0.0;
 
                     dsp::SigmaStudioBiquadWords words{};
-                    if (!dsp::make_peaking_eq_words(
-                        device::SampleRate, peq_band.frequency_hz, gain_db, peq_band.q, words)) {
+                    if (!make_peq_band_words(peq_band, gain_db, words)) {
                         ESP_LOGE(TAG, "Failed to calculate PEQ coefficients for input %u, band %u",
                                  static_cast<unsigned>(i), static_cast<unsigned>(band));
                         return ESP_ERR_INVALID_ARG;

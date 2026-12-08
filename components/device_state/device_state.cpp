@@ -40,6 +40,36 @@ namespace device {
             };
         }
 
+        float default_peq_shape_parameter(const FilterType type) {
+            switch (type) {
+                case FilterType::PEAK:
+                    return PeqDefaultQ;
+                case FilterType::HIGH_SHELF:
+                case FilterType::LOW_SHELF:
+                    return PeqDefaultShelfS;
+            }
+
+            return PeqDefaultQ;
+        }
+
+
+        bool is_valid_peq_shape_parameter(const FilterType type, const float q_s) {
+            if (!std::isfinite(q_s)) {
+                return false;
+            }
+
+            switch (type) {
+                case FilterType::PEAK:
+                    return q_s >= PeqQMin && q_s <= PeqQMax;
+
+                case FilterType::LOW_SHELF:
+                case FilterType::HIGH_SHELF:
+                    return q_s > 0.0f && q_s <= 1.0f;
+            }
+
+            return false;
+        }
+
         template<typename ChannelArray, typename Fn>
         MutationResult with_channel(ChannelArray &channels, size_t index, Fn &&fn) {
             if (index >= channels.size()) {
@@ -191,16 +221,6 @@ namespace device {
                 }
             }
 
-            if (patch.q) {
-                if (!std::isfinite(*patch.q)) {
-                    return error_result(DeviceError::InvalidPeqQ);
-                }
-
-                if (*patch.q < PeqQMin || *patch.q > PeqQMax) {
-                    return error_result(DeviceError::PeqQOutOfRange);
-                }
-            }
-
             if (patch.gain_db) {
                 if (!std::isfinite(*patch.gain_db)) {
                     return error_result(DeviceError::InvalidPeqGain);
@@ -209,6 +229,17 @@ namespace device {
                 if (*patch.gain_db < PeqGainDbMin || *patch.gain_db > PeqGainDbMax) {
                     return error_result(DeviceError::PeqGainOutOfRange);
                 }
+            }
+
+            const auto new_type = patch.type.value_or(band.type);
+
+            const bool type_changed = new_type != band.type;
+
+            const float default_q_s = type_changed ? default_peq_shape_parameter(new_type) : band.q_s;
+            const float new_q_s = patch.q_s.value_or(default_q_s);
+
+            if (!is_valid_peq_shape_parameter(new_type, new_q_s)) {
+                return error_result(DeviceError::InvalidPeqShapeParameter);
             }
 
             bool changed = false;
@@ -222,9 +253,13 @@ namespace device {
 
             set_if_changed(band.enabled, patch.enabled);
             set_if_changed(band.frequency_hz, patch.frequency_hz);
-            set_if_changed(band.q, patch.q);
             set_if_changed(band.gain_db, patch.gain_db);
             set_if_changed(band.type, patch.type);
+
+            if (band.q_s != new_q_s) {
+                band.q_s = new_q_s;
+                changed = true;
+            }
 
             band_result = band;
 

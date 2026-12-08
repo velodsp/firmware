@@ -1,8 +1,98 @@
 #include "peq_coefficients.hpp"
 
 #include <cmath>
+#include <limits>
+#include <cstddef>
 
 namespace dsp {
+    constexpr double Pi = 3.141592653589793238462643383279502884;
+
+    namespace {
+        bool calculate_shelf_eq(
+            const double sample_rate_hz,
+            const double frequency_hz,
+            const double gain_db,
+            const double slope_s,
+            const bool high_shelf,
+            BiquadCoefficients &out
+        ) {
+            if (!std::isfinite(sample_rate_hz) ||
+                !std::isfinite(frequency_hz) ||
+                !std::isfinite(gain_db) ||
+                !std::isfinite(slope_s) ||
+                sample_rate_hz <= 0.0 ||
+                frequency_hz <= 0.0 ||
+                frequency_hz >= sample_rate_hz * 0.5 ||
+                slope_s <= 0.0) {
+                return false;
+            }
+
+            const double A = std::pow(10.0, gain_db / 40.0);
+
+            const double omega = 2.0 * Pi * frequency_hz / sample_rate_hz;
+
+            const double sine = std::sin(omega);
+            const double cosine = std::cos(omega);
+
+            const double inverse_A = 1.0 / A;
+            const double sqrt_A = std::sqrt(A);
+
+            const double slope_term = (A + inverse_A) * (1.0 / slope_s - 1.0) + 2.0;
+
+            if (!std::isfinite(slope_term) || slope_term <= 0.0) {
+                return false;
+            }
+
+            const double alpha = (sine / 2.0) * std::sqrt(slope_term);
+
+            const double two_sqrt_A_alpha = 2.0 * sqrt_A * alpha;
+
+            double b0, b1, b2;
+            double a0, a1, a2;
+
+            if (!high_shelf) {
+                // low shelf
+                b0 = A * ((A + 1.0) - (A - 1.0) * cosine + two_sqrt_A_alpha);
+                b1 = 2.0 * A * ((A - 1.0) - (A + 1.0) * cosine);
+                b2 = A * ((A + 1.0) - (A - 1.0) * cosine - two_sqrt_A_alpha);
+                a0 = (A + 1.0) + (A - 1.0) * cosine + two_sqrt_A_alpha;
+                a1 = -2.0 * ((A - 1.0) + (A + 1.0) * cosine);
+                a2 = (A + 1.0) + (A - 1.0) * cosine - two_sqrt_A_alpha;
+            } else {
+                // high shelf
+                b0 = A * ((A + 1.0) + (A - 1.0) * cosine + two_sqrt_A_alpha);
+                b1 = -2.0 * A * ((A - 1.0) + (A + 1.0) * cosine);
+                b2 = A * ((A + 1.0) + (A - 1.0) * cosine - two_sqrt_A_alpha);
+                a0 = (A + 1.0) - (A - 1.0) * cosine + two_sqrt_A_alpha;
+                a1 = 2.0 * ((A - 1.0) - (A + 1.0) * cosine);
+                a2 = (A + 1.0) - (A - 1.0) * cosine - two_sqrt_A_alpha;
+            }
+
+            if (!std::isfinite(a0) || a0 == 0.0) {
+                return false;
+            }
+
+            BiquadCoefficients result{};
+
+            result.b0 = b0 / a0;
+            result.b1 = b1 / a0;
+            result.b2 = b2 / a0;
+            result.a1 = a1 / a0;
+            result.a2 = a2 / a0;
+
+            if (!std::isfinite(result.b0) ||
+                !std::isfinite(result.b1) ||
+                !std::isfinite(result.b2) ||
+                !std::isfinite(result.a1) ||
+                !std::isfinite(result.a2)) {
+                return false;
+            }
+
+            out = result;
+            return true;
+        }
+    }
+
     bool calculate_peaking_eq(
         const double sample_rate_hz,
         const double frequency_hz,
@@ -20,8 +110,6 @@ namespace dsp {
             q <= 0.0) {
             return false;
         }
-
-        constexpr double Pi = 3.141592653589793238462643383279502884;
 
         const double A = std::pow(10.0, gain_db / 40.0);
         if (!std::isfinite(A) || A <= 0.0) {
@@ -47,6 +135,26 @@ namespace dsp {
 
         out = result;
         return true;
+    }
+
+    bool calculate_low_shelf_eq(
+        const double sample_rate_hz,
+        const double frequency_hz,
+        const double gain_db,
+        const double slope_s,
+        BiquadCoefficients &out
+    ) {
+        return calculate_shelf_eq(sample_rate_hz, frequency_hz, gain_db, slope_s, false, out);
+    }
+
+    bool calculate_high_shelf_eq(
+        const double sample_rate_hz,
+        const double frequency_hz,
+        const double gain_db,
+        const double slope_s,
+        BiquadCoefficients &out
+    ) {
+        return calculate_shelf_eq(sample_rate_hz, frequency_hz, gain_db, slope_s, true, out);
     }
 
     bool encode_signed_8_24(const double value, uint32_t &out) noexcept {
@@ -90,21 +198,5 @@ namespace dsp {
 
         out = result;
         return true;
-    }
-
-    bool make_peaking_eq_words(
-        const double sample_rate_hz,
-        const double frequency_hz,
-        const double gain_db,
-        const double q,
-        SigmaStudioBiquadWords &out
-    ) noexcept {
-        BiquadCoefficients coefficients{};
-        if (!calculate_peaking_eq(
-            sample_rate_hz, frequency_hz, gain_db, q, coefficients)) {
-            return false;
-        }
-
-        return encode_sigmastudio_general_eq(coefficients, out);
     }
 }
