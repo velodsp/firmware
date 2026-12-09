@@ -53,7 +53,7 @@ namespace device {
         }
 
 
-        bool is_valid_peq_shape_parameter(const FilterType type, const float q_s) {
+        bool is_valid_peq_shape_parameter(const FilterType type, const float q_s, const float gain_db) {
             if (!std::isfinite(q_s)) {
                 return false;
             }
@@ -64,7 +64,19 @@ namespace device {
 
                 case FilterType::LOW_SHELF:
                 case FilterType::HIGH_SHELF:
-                    return q_s > 0.0f && q_s <= 1.0f;
+                    if (q_s <= 0.0f || !std::isfinite(gain_db)) {
+                        return false;
+                    }
+
+                    const double A = std::pow(10.0, static_cast<double>(gain_db) / 40.0);
+                    if (!std::isfinite(A) || A <= 0.0) {
+                        return false;
+                    }
+
+                    const double C = A + 1.0 / A;
+                    const double radicand = C * (1.0 / static_cast<double>(q_s) - 1.0) + 2.0;
+
+                    return std::isfinite(radicand) && radicand > 0.0;
             }
 
             return false;
@@ -238,7 +250,8 @@ namespace device {
             const float default_q_s = type_changed ? default_peq_shape_parameter(new_type) : band.q_s;
             const float new_q_s = patch.q_s.value_or(default_q_s);
 
-            if (!is_valid_peq_shape_parameter(new_type, new_q_s)) {
+            const float new_gain_db = patch.gain_db.value_or(band.gain_db);
+            if (!is_valid_peq_shape_parameter(new_type, new_q_s, new_gain_db)) {
                 return error_result(DeviceError::InvalidPeqShapeParameter);
             }
 

@@ -907,7 +907,8 @@ namespace protocol {
                 field_err != JsonFieldError::Ok) {
                 return send_field_error(req, request_id, "frequency_hz", field_err);
             }
-            if (const auto field_err = json_get_optional_float(root, "q", &patch.q_s); field_err != JsonFieldError::Ok) {
+            if (const auto field_err = json_get_optional_float(root, "q", &patch.q_s);
+                field_err != JsonFieldError::Ok) {
                 return send_field_error(req, request_id, "q", field_err);
             }
             if (const auto field_err = json_get_optional_float(root, "gain_db", &patch.gain_db);
@@ -941,6 +942,9 @@ namespace protocol {
 
                 case device::DeviceError::PeqQOutOfRange:
                     return send_error(req, request_id, "out_of_range", "q");
+
+                case device::DeviceError::InvalidPeqShapeParameter:
+                    return send_error(req, request_id, "invalid_shape_parameter", "q");
 
                 case device::DeviceError::InvalidPeqGain:
                     return send_error(req, request_id, "invalid_gain", "gain_db");
