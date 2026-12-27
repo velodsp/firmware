@@ -20,6 +20,15 @@ inline constexpr std::size_t output_peq_a_band_count = 12;
 inline constexpr std::size_t output_peq_b_offset = 12;
 inline constexpr std::size_t output_peq_band_count = 24;
 inline constexpr std::size_t absmax_hold_count = 14;
+inline constexpr std::size_t routing_matrix_rows = 8;
+inline constexpr std::size_t routing_matrix_columns = 6;
+
+template <std::size_t Rows, std::size_t Columns>
+struct RoutingMatrix {
+   ParameterRef slew_mode;
+   // coefficient[output_index][input_index]
+   ParameterRef coefficient[Rows][Columns];
+};
 
 template <std::size_t BandCount>
 struct ProcessingModule {
@@ -51,6 +60,20 @@ inline constexpr ParameterRef absmax_hold[absmax_hold_count] = {
     {0x021F}, // S30012
     {0x021E}, // S30013
     {0x021D}, // S30014
+};
+
+inline constexpr RoutingMatrix<routing_matrix_rows, routing_matrix_columns> io_matrix = {
+    {0x023B},
+    {
+        { {0x026C}, {0x026D}, {0x026E}, {0x026F}, {0x0270}, {0x0271} },
+        { {0x0272}, {0x0273}, {0x0274}, {0x0275}, {0x0276}, {0x0277} },
+        { {0x0278}, {0x0279}, {0x027A}, {0x027B}, {0x027C}, {0x027D} },
+        { {0x027E}, {0x027F}, {0x0280}, {0x0281}, {0x0282}, {0x0283} },
+        { {0x0284}, {0x0285}, {0x0286}, {0x0287}, {0x0288}, {0x0289} },
+        { {0x028A}, {0x028B}, {0x028C}, {0x028D}, {0x028E}, {0x028F} },
+        { {0x0290}, {0x0291}, {0x0292}, {0x0293}, {0x0294}, {0x0295} },
+        { {0x0296}, {0x0297}, {0x0298}, {0x0299}, {0x029A}, {0x029B} },
+    },
 };
 
 inline constexpr ProcessingModule<16> input_processing[] = {

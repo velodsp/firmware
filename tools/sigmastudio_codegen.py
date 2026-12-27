@@ -10,6 +10,8 @@ from pathlib import Path
 INPUT_BANDS_PER_EQ = 8
 OUTPUT_BANDS_PER_EQ = 12
 ABS_MAX_HOLD_COUNT = 14
+IO_MATRIX_ROWS = 8
+IO_MATRIX_COLUMNS = 6
 
 
 def normalize(text):
@@ -28,6 +30,62 @@ def _macro_definitions(block, prefix):
         if macro.startswith(prefix):
             yield macro, rhs
 
+
+def _parse_io_matrix(block, module, row_count, column_count):
+    prefix = f"MOD_{module}_"
+    coefficients = {}
+
+    pattern = re.compile(r"ALG0_STAGE0_TARGET_(\d+)_(\d+)$")
+
+    for macro, rhs in _macro_definitions(block, prefix):
+        if not macro.endswith("_ADDR"):
+            continue
+
+        parameter_name = macro[len(prefix):-len("_ADDR")]
+        match = pattern.fullmatch(parameter_name)
+
+        if not match:
+            continue
+
+        row = int(match.group(1))
+        column = int(match.group(2))
+
+        if not 0 <= row < row_count:
+            raise ValueError(f"Matrix row {row} outside 0..{row_count - 1}: {macro}")
+
+        if not 0 <= column < column_count:
+            raise ValueError(f"Matrix column {column} outside 0..{column_count - 1}: {macro}")
+
+        key = (row, column)
+
+        if key in coefficients:
+            raise ValueError(f"Duplicate matrix coefficient address: {macro}")
+
+        coefficients[key] = int(rhs, 0)
+
+    expected = {
+        (row, column)
+        for row in range(row_count)
+        for column in range(column_count)
+    }
+
+    missing = sorted(expected - coefficients.keys())
+
+    if missing:
+        raise ValueError(f"Invalid IO_MATRIX layout: missing coefficient addresses {missing}")
+
+    slew_mode = _find_single_address(block, module, "SLEW_MODE", "IO matrix slew mode")
+
+    return {
+        "slew_mode": slew_mode,
+        "coefficients": [
+            [
+                coefficients[(row, column)]
+                for column in range(column_count)
+            ]
+            for row in range(row_count)
+        ],
+    }
 
 def _parse_eq_bands(block, module, band_count):
     """read the exported coefficient addresses (5) for each band
@@ -162,6 +220,7 @@ def parse_param_header(path):
         "output": {}
     }
     init_mute = None
+    io_matrix = None
 
     # SigmaStudio starts each module section with a comment
     blocks = re.split(r"(?=/\*\s*Module\s)", text)
@@ -184,9 +243,15 @@ def parse_param_header(path):
         child = normalize(comment.group(1))
         module = count.group(1)
 
-        # handle the global INIT_MUTE parameter separately
         if module == "INIT_MUTE":
             init_mute = _find_single_address(block, module, "_MUTE", "init mute")
+            continue
+
+        if module == "IO_MATRIX":
+            if io_matrix is not None:
+                raise ValueError("Duplicate IO_MATRIX module")
+
+            io_matrix = _parse_io_matrix(block,module,IO_MATRIX_ROWS,IO_MATRIX_COLUMNS,)
             continue
 
         if module.startswith("INPUT_PROCESSING"):
@@ -223,7 +288,7 @@ def parse_param_header(path):
         else:
             group[role] = _parse_eq_bands(block, module, bands_per_eq)
 
-    return groups, init_mute
+    return groups, init_mute, io_matrix
 
 
 def sort_key(name):
@@ -264,9 +329,26 @@ def _format_module(name, values):
         "    },",
     ]
 
+def _format_io_matrix(values):
+    """Format the IO matrix address map."""
+
+    output = [
+        "inline constexpr RoutingMatrix<routing_matrix_rows, routing_matrix_columns> io_matrix = {",
+        f"    {{0x{values['slew_mode']:04X}}},",
+        "    {",
+    ]
+
+    for row_index, row in enumerate(values["coefficients"]):
+        refs = ", ".join(f"{{0x{address:04X}}}" for address in row)
+
+        output.append(f"        {{ {refs} }},")
+
+    output.extend(["    },", "};", ""])
+
+    return output
 
 def generate(param_header):
-    groups, init_mute = parse_param_header(param_header)
+    groups, init_mute, io_matrix = parse_param_header(param_header)
     param_address_file = param_header.parent / "ParamAddress.dat"
     absmax_hold_addresses = parse_absmax_hold_addresses(param_address_file)
 
@@ -302,6 +384,15 @@ def generate(param_header):
         f"inline constexpr std::size_t output_peq_b_offset = {OUTPUT_BANDS_PER_EQ};",
         f"inline constexpr std::size_t output_peq_band_count = {output_peq_band_count};",
         f"inline constexpr std::size_t absmax_hold_count = {ABS_MAX_HOLD_COUNT};",
+        f"inline constexpr std::size_t routing_matrix_rows = {IO_MATRIX_ROWS};",
+        f"inline constexpr std::size_t routing_matrix_columns = {IO_MATRIX_COLUMNS};",
+        "",
+        "template <std::size_t Rows, std::size_t Columns>",
+        "struct RoutingMatrix {",
+        "   ParameterRef slew_mode;",
+        "   // coefficient[output_index][input_index]",
+        "   ParameterRef coefficient[Rows][Columns];",
+        "};",
         "",
         "template <std::size_t BandCount>",
         "struct ProcessingModule {",
@@ -326,6 +417,9 @@ def generate(param_header):
         "};",
         "",
     ]
+
+    if io_matrix is not None:
+        output.extend(_format_io_matrix(io_matrix))
 
     for direction, modules, band_count in (
             ("input", input_modules, input_peq_band_count),
