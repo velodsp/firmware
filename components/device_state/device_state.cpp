@@ -319,4 +319,26 @@ namespace device {
             return changed_result();
         });
     }
+
+    MutationResult set_routing_gain(const size_t output_index, const size_t input_index, const float gain) {
+        StateLock lock;
+
+        if (!lock.locked()) {
+            return {.error = DeviceError::InternalError, .changed = false, .revision = 0};
+        }
+
+        if (output_index >= OutputCount || input_index >= InputCount) return error_result(DeviceError::InvalidChannel);
+        if (!std::isfinite(gain)) return error_result(DeviceError::InvalidGain);
+        if (gain < RoutingGainMin || gain > RoutingGainMax) return error_result(DeviceError::GainOutOfRange);
+
+        auto &coefficient = s_state.dsp.routing.coefficients[output_index][input_index];
+
+        if (coefficient == gain) {
+            return unchanged_result();
+        }
+
+        coefficient = gain;
+
+        return changed_result();
+    }
 }

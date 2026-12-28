@@ -51,12 +51,22 @@ namespace dsp_controller {
                 std::array<dsp::SigmaStudioBiquadWords, device::InputPeqBands>,
                 device::InputCount
             > input_peq{};
+
+            std::array<std::array<uint32_t, std::size(adau1452::input_processing)>, std::size(
+                adau1452::output_processing)> routing_matrix{};
         };
 
         uint32_t encode_volume(const float gain_db) {
             const double linear_gain = std::pow(10.0, static_cast<double>(gain_db) / 20.0);
 
             return static_cast<uint32_t>(std::llround(linear_gain * 16777216.0));
+        }
+
+        uint32_t encode_routing_gain(float gain) {
+            constexpr double Scale = 16777216.0;
+
+            const int64_t fixed = std::llround(static_cast<double>(gain) * Scale);
+            return static_cast<uint32_t>(fixed);
         }
 
         uint32_t encode_mute(const bool muted) {
@@ -295,6 +305,28 @@ namespace dsp_controller {
                             return err;
                         }
                         applied.input_peq[i][band] = words;
+                    }
+                }
+            }
+
+            for (size_t o = 0; o < std::size(adau1452::io_matrix.coefficients); o++) {
+                for (size_t i = 0; i < std::size(adau1452::io_matrix.coefficients[o]); i++) {
+                    const auto &mapping = adau1452::io_matrix.coefficients[o][i];
+
+                    const float coefficient = state.dsp.routing.coefficients[o][i];
+                    const uint32_t value = encode_routing_gain(coefficient);
+
+                    if (write_all || value != applied.routing_matrix[o][i]) {
+                        const esp_err_t err = adau1452::write_safeload(mapping.address, &value, 1, device::SampleRate);
+
+                        if (err != ESP_OK) {
+                            ESP_LOGE(TAG, "Failed to write routing coefficient output %u, input %u",
+                                     static_cast<unsigned>(o), static_cast<unsigned>(i));
+
+                            return err;
+                        }
+
+                        applied.routing_matrix[o][i] = value;
                     }
                 }
             }

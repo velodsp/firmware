@@ -26,6 +26,8 @@ namespace device {
     constexpr float PeqGainDbMax = 24.0f;
     constexpr float PeqDefaultQ = 0.70710678f;
     constexpr float PeqDefaultShelfS = 1.0f;
+    constexpr float RoutingGainMin = 0.0f;
+    constexpr float RoutingGainMax = 4.0f;
     constexpr uint32_t SampleRate = 48000;
 
     enum class DeviceError {
@@ -50,6 +52,20 @@ namespace device {
         PEAK,
         LOW_SHELF,
         HIGH_SHELF
+    };
+
+    struct RoutingMatrix {
+        std::array<std::array<float, InputCount>, OutputCount> coefficients{};
+
+        RoutingMatrix() {
+            for (auto &output : coefficients) {
+                output.fill(0.0f);
+            }
+
+            for (size_t i = 0; i < OutputCount; ++i) {
+                coefficients[i][i % InputCount] = 1.0f;
+            }
+        }
     };
 
     struct PeqBand {
@@ -102,6 +118,8 @@ namespace device {
     struct DspConfig {
         std::array<InputState, InputCount> inputs{};
         std::array<OutputState, OutputCount> outputs{};
+
+        RoutingMatrix routing{};
     };
 
     struct Preset {
@@ -140,4 +158,5 @@ namespace device {
     MutationResult set_channel_peq_band(ChannelTarget target, size_t band_index, const PeqBandPatch &patch, PeqBand &band_result);
     MutationResult add_channel_peq_band(ChannelTarget target, PeqBand &band_result, size_t &band_index);
     MutationResult delete_channel_peq_band(ChannelTarget target, size_t band_index);
+    MutationResult set_routing_gain(size_t output_index, size_t input_index, float gain);
 }

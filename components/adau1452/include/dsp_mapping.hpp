@@ -26,8 +26,8 @@ inline constexpr std::size_t routing_matrix_columns = 6;
 template <std::size_t Rows, std::size_t Columns>
 struct RoutingMatrix {
    ParameterRef slew_mode;
-   // coefficient[output_index][input_index]
-   ParameterRef coefficient[Rows][Columns];
+   // coefficients[output_index][input_index]
+   ParameterRef coefficients[Rows][Columns];
 };
 
 template <std::size_t BandCount>
